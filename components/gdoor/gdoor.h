@@ -15,9 +15,8 @@
  * along with this program. If not, see <http://www.gnu.org/licenses/>.
  */
 
-#ifndef GDOOR_H
+#pragma once
 
-#define GDOOR_H
 #include "defines.h"
 #include "gdoor_rx.h"
 #include "gdoor_tx.h"
@@ -32,5 +31,3 @@ namespace GDOOR { //Namespace as we can only use it once
     bool active();
     void setRxThreshold(uint8_t pin, float sensitivity);
 };
-
-#endif
