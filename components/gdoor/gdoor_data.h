@@ -15,10 +15,8 @@
  * You should have received a copy of the GNU General Public License 
  * along with this program. If not, see <http://www.gnu.org/licenses/>.
  */
-#ifndef GDOOR_DATA_H
+#pragma once
 
-#define GDOOR_DATA_H
-#include <map>
 #include "gdoor_print.h"
 #include "defines.h"
 #include "gdoor_utils.h"
@@ -89,5 +87,3 @@ class GDOOR_DATA_PROTOCOL : public Printable { // Class/Struct to collect bus hi
             return r;
         }
 };
-
-#endif

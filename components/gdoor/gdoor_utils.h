@@ -14,8 +14,8 @@
  * You should have received a copy of the GNU General Public License 
  * along with this program. If not, see <http://www.gnu.org/licenses/>.
  */
-#ifndef GDOOR_UTILS_H
-#define GDOOR_UTILS_H
+#pragma once
+
 #include "gdoor_print.h"
 
 namespace GDOOR_UTILS {
@@ -97,5 +97,3 @@ namespace GDOOR_UTILS {
 
     size_t print_json_string(Print& p, const char *keyname, const char *value);
 }
-
-#endif

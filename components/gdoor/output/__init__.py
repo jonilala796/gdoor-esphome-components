@@ -1,9 +1,8 @@
-import re
 import esphome.codegen as cg
 import esphome.config_validation as cv
 from esphome.components import output
 from esphome.const import CONF_NAME
-from .. import DOMAIN, GdoorComponent, gdoor_esphome_ns
+from .. import DOMAIN, GdoorComponent, gdoor_esphome_ns, _HEX_RE, _crc_of
 
 CODEOWNERS = ["@dtill"]
 DEPENDENCIES = [DOMAIN]
@@ -12,37 +11,24 @@ CONF_REQUIRE_RESPONSE = "require_response"
 CONF_PAYLOAD = "payload"
 CONF_TX_EVENT_ID = "tx_event_id"
 CONF_TX_EVENT_TYPE = "tx_event_type"
-HEX_STRING_REGEX = re.compile(r"^[0-9A-Fa-f]+$")  # Regex to validate hex string
 
 
 GDoorBusWrite = gdoor_esphome_ns.class_("GDoorBusWrite", output.BinaryOutput, cg.Component)
 # Reference only — avoids circular import; full class is defined in event/__init__.py
 GDoorBusEvent = gdoor_esphome_ns.class_("GDoorBusEvent")
 
-def calculate_crc(hex_string):
-    """Calculate the CRC checksum of a given hex string."""
-    if not HEX_STRING_REGEX.match(hex_string):
-        raise cv.Invalid("Payload must be a valid hexadecimal string (e.g., '011041A1B14A0000A18F1E')")
-    if len(hex_string) % 2 != 0:
-        raise cv.Invalid("Hex string must contain an even number of digits (each byte consists of two hex digits).")
-    checksum = 0
-    for i in range(0, len(hex_string), 2):
-        byte_hex = hex_string[i:i+2]
-        byte_dec = int(byte_hex, 16)
-        checksum = (checksum + byte_dec) % 256  # 8-bit overflow simulation
-    return f"{checksum:02X}"
-
 def validate_payload_with_crc(value):
-    """Validate that the payload is a valid hex string and check its CRC."""
-    if not HEX_STRING_REGEX.match(value):
+    """Validate that the payload is a valid hex string with correct CRC. Normalises to uppercase."""
+    value = cv.string_strict(value).strip().upper()
+    if not _HEX_RE.match(value):
         raise cv.Invalid("Payload must be a valid hexadecimal string (e.g., '011041A1B14A0000A18F1E')")
     if len(value) % 2 != 0:
         raise cv.Invalid("Hex string must contain an even number of digits (each byte consists of two hex digits).")
-    provided_crc = value[-2:]               # Assume the last byte is the CRC
-    data_without_crc = value[:-2]           # Data excluding CRC
-    expected_crc = calculate_crc(data_without_crc)
-    if provided_crc.upper() != expected_crc:
-        raise cv.Invalid(f"CRC Checksum mismatch: provided {provided_crc.upper()}, expected {expected_crc} (Payload: {value})")
+    provided_crc = value[-2:]
+    data_without_crc = value[:-2]
+    expected_crc = _crc_of(data_without_crc)
+    if provided_crc != expected_crc:
+        raise cv.Invalid(f"CRC Checksum mismatch: provided {provided_crc}, expected {expected_crc} (Payload: {value})")
     return value
 
 CONFIG_SCHEMA = output.BINARY_OUTPUT_SCHEMA.extend({

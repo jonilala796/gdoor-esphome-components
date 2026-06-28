@@ -14,44 +14,47 @@
  * You should have received a copy of the GNU General Public License 
  * along with this program. If not, see <http://www.gnu.org/licenses/>.
  */
-#include <map>
 #include "defines.h"
 #include "gdoor_data.h"
 #include "gdoor_utils.h"
 
-// Map the HW Type field between bus value and human readable string
-std::map<int, const char*>GDOOR_DATA_HWTYPE = {
-    { 0xA0, "OUTDOOR"},
-    { 0xA1, "INDOOR"},
-    { 0xA2, "INDOOR_RECEIVER"},
-    { 0xA3, "CONTROLLER"},
-    { 0xA4, "ACTUATOR"},
-    { 0xA5, "GATEWAY_TK"},
-    { 0xA6, "CHIME"},
-    { 0xA7, "BUTTON_IF"},
-    { 0xA8, "GATEWAY_IP"},
-};
+static const char *lookup_hwtype(uint8_t code) {
+    switch (code) {
+        case 0xA0: return "OUTDOOR";
+        case 0xA1: return "INDOOR";
+        case 0xA2: return "INDOOR_RECEIVER";
+        case 0xA3: return "CONTROLLER";
+        case 0xA4: return "ACTUATOR";
+        case 0xA5: return "GATEWAY_TK";
+        case 0xA6: return "CHIME";
+        case 0xA7: return "BUTTON_IF";
+        case 0xA8: return "GATEWAY_IP";
+        default:   return nullptr;
+    }
+}
 
-// Map the Action field between bus value and human readable string
-std::map<int, const char*>GDOOR_DATA_ACTION = {
-    { 0x42, "BUTTON"},
-    { 0x41, "BUTTON_LIGHT"},
-    { 0x31, "DOOR_OPEN"},
-    { 0x28, "VIDEO_REQUEST"},
-    { 0x21, "AUDIO_REQUEST"},
-    { 0x20, "AUDIO_VIDEO_END"},
-    { 0x13, "BUTTON_FLOOR"},
-    { 0x12, "CALL_INTERNAL"},
-    { 0x11, "BUTTON_RING"},
-    { 0x0F, "CTRL_DOOROPENER_ACK"},
-    { 0x08, "CTRL_RESET"},
-    { 0x05, "CTRL_DOORSTATION_ACK"},
-    { 0x04, "CTRL_BUTTONS_TRAINING_START"},
-    { 0x03, "CTRL_DOOROPENER_TRAINING_START"},
-    { 0x02, "CTRL_DOOROPENER_TRAINING_STOP"},
-    { 0x01, "CTRL_PROGRAMMING_START"},
-    { 0x00, "CTRL_PROGRAMMING_STOP"}
-};
+static const char *lookup_action(uint8_t code) {
+    switch (code) {
+        case 0x42: return "BUTTON";
+        case 0x41: return "BUTTON_LIGHT";
+        case 0x31: return "DOOR_OPEN";
+        case 0x28: return "VIDEO_REQUEST";
+        case 0x21: return "AUDIO_REQUEST";
+        case 0x20: return "AUDIO_VIDEO_END";
+        case 0x13: return "BUTTON_FLOOR";
+        case 0x12: return "CALL_INTERNAL";
+        case 0x11: return "BUTTON_RING";
+        case 0x0F: return "CTRL_DOOROPENER_ACK";
+        case 0x08: return "CTRL_RESET";
+        case 0x05: return "CTRL_DOORSTATION_ACK";
+        case 0x04: return "CTRL_BUTTONS_TRAINING_START";
+        case 0x03: return "CTRL_DOOROPENER_TRAINING_START";
+        case 0x02: return "CTRL_DOOROPENER_TRAINING_STOP";
+        case 0x01: return "CTRL_PROGRAMMING_START";
+        case 0x00: return "CTRL_PROGRAMMING_STOP";
+        default:   return nullptr;
+    }
+}
 
 /**
  * Parse function, reading in the raw timer count values,
@@ -162,11 +165,13 @@ GDOOR_DATA_PROTOCOL::GDOOR_DATA_PROTOCOL(GDOOR_DATA* data, bool idle) {
     this->parameters[1] = 0x00;
 
     if(data != NULL && data->valid && data->len >= 9) {
-        if(GDOOR_DATA_HWTYPE.find(data->data[8]) != GDOOR_DATA_HWTYPE.end()){
-            this->type = GDOOR_DATA_HWTYPE.at(data->data[8]);
+        const char *hw = lookup_hwtype(data->data[8]);
+        if (hw != nullptr) {
+            this->type = hw;
         }
-        if(GDOOR_DATA_ACTION.find(data->data[2]) != GDOOR_DATA_ACTION.end()){
-            this->action = GDOOR_DATA_ACTION.at(data->data[2]);
+        const char *act = lookup_action(data->data[2]);
+        if (act != nullptr) {
+            this->action = act;
         }
 
         this->parameters[0] = data->data[6];

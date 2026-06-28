@@ -11,7 +11,6 @@ namespace gdoor_esphome {
 class GDoorBusWrite : public output::BinaryOutput, public Component {
  public:
   void dump_config() override;
-  void loop() override {};
   void write_state(bool state) override;
 
   void set_parent(GdoorComponent *parent) { this->parent_ = parent; }
