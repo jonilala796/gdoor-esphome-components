@@ -95,6 +95,32 @@ binary_sensor:
     gdoor_id: my_gdoor
     busdata: "011041A286FD0000A18FA7"         # example filter a BUTTON_LIGHT from INDOOR station
 
+  # Address-based filter: match any BUTTON_RING from any station (no need for exact hex frames)
+  - platform: gdoor
+    id: gdoor_any_ring
+    name: "GDoor Any Ring"
+    icon: "mdi:bell"
+    gdoor_id: my_gdoor
+    action: "BUTTON_RING"
+
+lock:
+  - platform: gdoor
+    id: gdoor_front_door_lock
+    name: "GDoor Front Door"
+    gdoor_id: my_gdoor
+    open_payload: "0200311234560000A165432139"   # example DOOR_OPEN payload
+    auto_lock_timeout: 5s                        # return to "locked" state after 5s
+
+sensor:
+  - platform: gdoor
+    gdoor_id: my_gdoor
+    rx_count:
+      name: "GDoor RX Frames"
+    rx_valid_count:
+      name: "GDoor Valid Frames"
+    rx_error_count:
+      name: "GDoor CRC Errors"
+
 button:
   - platform: output
     name: Outdoor Opener

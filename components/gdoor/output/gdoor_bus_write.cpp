@@ -26,7 +26,6 @@ void GDoorBusWrite::write_state(bool state) {
 void GDoorBusWrite::dump_config() {
   ESP_LOGCONFIG(TAG, "GDoor Bus Writer:");
   ESP_LOGCONFIG(TAG, "  Payload: %s", this->payload_.c_str());
-  ESP_LOGCONFIG(TAG, "  Require Response: %s", this->require_response_ ? "YES" : "NO");
   if (this->tx_event_ != nullptr) {
     ESP_LOGCONFIG(TAG, "  TX Event type: %s", this->tx_event_type_.c_str());
   }

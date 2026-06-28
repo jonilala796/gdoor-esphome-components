@@ -33,7 +33,7 @@ void GdoorComponent::set_last_rx_data(GDOOR_DATA *data) {
 
 void GdoorComponent::send_bus_message(const std::string &payload) {
   ESP_LOGVV(TAG, "Writing bus data: %s", payload.c_str());
-  GDOOR::send(payload.c_str());
+  GDOOR::enqueue(payload.c_str());
 }
 
 void GdoorComponent::setup() {
@@ -74,14 +74,26 @@ static std::string build_busdata_hex(const GDOOR_DATA *data) {
   return s;
 }
 
-void GdoorComponent::push_bus_data(const std::string &busdata_hex) {
-  for (auto *l : bus_listeners_) l->on_bus_message(busdata_hex);
+void GdoorComponent::push_bus_data(const BusMessageInfo &info) {
+  for (auto *l : bus_listeners_) l->on_bus_message_full(info);
+}
+
+static std::string bytes_to_hex(const uint8_t *data, size_t len) {
+  static const char HC[] = "0123456789ABCDEF";
+  std::string s;
+  s.reserve(len * 2);
+  for (size_t i = 0; i < len; i++) {
+    s += HC[(data[i] >> 4) & 0xF];
+    s += HC[ data[i]       & 0xF];
+  }
+  return s;
 }
 
 void GdoorComponent::loop() {
   GDOOR::loop();
   GDOOR_DATA* rx_data = GDOOR::read();
   if (rx_data != nullptr) {
+    this->rx_count_++;
     GDOOR_DATA_PROTOCOL busmessage = GDOOR_DATA_PROTOCOL(rx_data);
     std::string action = busmessage.action;
     this->set_last_rx_data(rx_data);
@@ -92,9 +104,17 @@ void GdoorComponent::loop() {
     this->set_last_bus_update( millis() );
     ESP_LOGD(TAG, "Received data from GDoor bus: %s", buffer);
 
-    // Push busdata_hex to all registered sensors and events (valid frames only)
     if (rx_data->valid) {
-      push_bus_data(build_busdata_hex(rx_data));
+      this->rx_valid_count_++;
+      BusMessageInfo info;
+      info.busdata_hex = build_busdata_hex(rx_data);
+      info.action = busmessage.action;
+      info.type = busmessage.type;
+      info.source = bytes_to_hex(busmessage.source, 3);
+      info.destination = bytes_to_hex(busmessage.destination, 3);
+      push_bus_data(info);
+    } else {
+      this->rx_error_count_++;
     }
   }
 }

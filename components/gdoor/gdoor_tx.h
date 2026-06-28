@@ -22,10 +22,11 @@
 #include "driver/ledc.h"
 #include "driver/gpio.h"
 
-namespace GDOOR_TX { //Namespace as we can only use it once
-    void loop();    // checks for TX completion, re-enables RX in main context
+namespace GDOOR_TX {
+    void loop();
     void send(uint8_t *words, uint16_t len);
     void send(const char *str);
+    bool enqueue(const char *str);
     void setup(uint8_t txpin, uint8_t txenpin);
     bool busy();
 };

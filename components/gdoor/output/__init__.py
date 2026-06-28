@@ -7,7 +7,6 @@ from .. import DOMAIN, GdoorComponent, gdoor_esphome_ns, _HEX_RE, _crc_of
 CODEOWNERS = ["@dtill"]
 DEPENDENCIES = [DOMAIN]
 
-CONF_REQUIRE_RESPONSE = "require_response"
 CONF_PAYLOAD = "payload"
 CONF_TX_EVENT_ID = "tx_event_id"
 CONF_TX_EVENT_TYPE = "tx_event_type"
@@ -39,7 +38,6 @@ CONFIG_SCHEMA = output.BINARY_OUTPUT_SCHEMA.extend({
         cv.string,
         validate_payload_with_crc
     ),
-    cv.Optional(CONF_REQUIRE_RESPONSE, default=False): cv.boolean,
     cv.Optional(CONF_TX_EVENT_ID): cv.use_id(GDoorBusEvent),
     cv.Optional(CONF_TX_EVENT_TYPE, default="press"): cv.string_strict,
 }).extend(cv.COMPONENT_SCHEMA)
@@ -51,7 +49,6 @@ async def to_code(config):
     await output.register_output(var, config)
     cg.add(var.set_parent(parent))
     cg.add(var.set_payload(config[CONF_PAYLOAD]))
-    cg.add(var.set_require_response(config[CONF_REQUIRE_RESPONSE]))
     if CONF_TX_EVENT_ID in config:
         tx_event = await cg.get_variable(config[CONF_TX_EVENT_ID])
         cg.add(var.set_tx_event(tx_event))

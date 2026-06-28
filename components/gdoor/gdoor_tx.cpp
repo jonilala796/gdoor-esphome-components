@@ -25,6 +25,7 @@
  *   - GDOOR_RX::enable() deferred from ISR to loop() (attachInterrupt not ISR-safe)
  */
 
+#include <string>
 #include "defines.h"
 #include "gdoor_tx.h"
 #include "gdoor_rx.h"
@@ -35,9 +36,12 @@ static const char *TAG = "gdoor_esphome.gdoor_tx";
 
 namespace GDOOR_TX {
 
-    // -------------------------------------------------------------------------
-    // State (mirrors gdoor-alt)
-    // -------------------------------------------------------------------------
+    static const uint8_t TX_QUEUE_SIZE = 4;
+    static std::string tx_queue[TX_QUEUE_SIZE];
+    static uint8_t tx_queue_head = 0;
+    static uint8_t tx_queue_tail = 0;
+    static uint8_t tx_queue_count = 0;
+
     static volatile uint16_t tx_state    = 0;
     static volatile uint16_t tx_words[MAX_WORDLEN];
     static volatile uint16_t bits_len    = 0;
@@ -282,17 +286,36 @@ namespace GDOOR_TX {
         }
     }
 
-    // -------------------------------------------------------------------------
-    // loop — must be called from GdoorComponent::loop() / GDOOR::loop()
-    // Deferred RX re-enable after TX completes (attachInterrupt not ISR-safe).
-    // -------------------------------------------------------------------------
+    bool enqueue(const char *str) {
+        if (!str || *str == '\0') return false;
+        if (!(tx_state & STATE_SENDING)) {
+            send(str);
+            return true;
+        }
+        if (tx_queue_count >= TX_QUEUE_SIZE) {
+            ESP_LOGW(TAG, "TX queue full, dropping payload: %s", str);
+            return false;
+        }
+        tx_queue[tx_queue_tail] = str;
+        tx_queue_tail = (tx_queue_tail + 1) % TX_QUEUE_SIZE;
+        tx_queue_count++;
+        ESP_LOGV(TAG, "TX queued (%u pending): %s", tx_queue_count, str);
+        return true;
+    }
+
     void loop() {
         if (tx_just_done) {
             tx_just_done = false;
-            // enable() clears state + disables pending timer alarms + re-attaches interrupt.
-            // Discards any stale RX data that was captured from our own TX signal.
             GDOOR_RX::enable();
             ESP_LOGV(TAG, "TX done, RX re-enabled");
+
+            if (tx_queue_count > 0) {
+                std::string next = tx_queue[tx_queue_head];
+                tx_queue_head = (tx_queue_head + 1) % TX_QUEUE_SIZE;
+                tx_queue_count--;
+                ESP_LOGV(TAG, "TX dequeuing (%u remaining): %s", tx_queue_count, next.c_str());
+                send(next.c_str());
+            }
         }
     }
 

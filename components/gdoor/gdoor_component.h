@@ -27,8 +27,8 @@ class GdoorComponent : public Component {
   // Push-model registration — called from each sub-component's setup() or Python codegen
   void register_bus_listener(GDoorBusListener *l) { bus_listeners_.push_back(l); }
 
-  // Push busdata_hex to all registered listeners (binary sensors and event entities)
-  void push_bus_data(const std::string &busdata_hex);
+  // Push parsed bus data to all registered listeners (binary sensors and event entities)
+  void push_bus_data(const BusMessageInfo &info);
 
   void set_last_rx_data(GDOOR_DATA *data);
 
@@ -37,6 +37,10 @@ class GdoorComponent : public Component {
 
   void set_last_bus_update(uint32_t timestamp) { this->last_bus_update_ = timestamp; }
   uint32_t get_last_bus_update() const { return this->last_bus_update_; }
+
+  uint32_t get_rx_count() const { return this->rx_count_; }
+  uint32_t get_rx_valid_count() const { return this->rx_valid_count_; }
+  uint32_t get_rx_error_count() const { return this->rx_error_count_; }
 
   GPIOPin* tx_pin() const { return tx_pin_; }
   GPIOPin* tx_en_pin() const { return tx_en_pin_; }
@@ -53,6 +57,9 @@ class GdoorComponent : public Component {
   GDOOR_DATA* last_rx_data_{nullptr};
   std::string last_rx_str_;
   uint32_t last_bus_update_{0};
+  uint32_t rx_count_{0};
+  uint32_t rx_valid_count_{0};
+  uint32_t rx_error_count_{0};
   std::vector<GDoorBusListener *> bus_listeners_;
 };
 

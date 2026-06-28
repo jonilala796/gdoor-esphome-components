@@ -58,12 +58,12 @@ namespace GDOOR {
         GDOOR_TX::send(data, len);
     }
 
-    /*
-    * Send out data.
-    * @param hex string data without 0x prefix
-    */
     void send(const char *str) {
         GDOOR_TX::send(str);
+    }
+
+    bool enqueue(const char *str) {
+        return GDOOR_TX::enqueue(str);
     }
 
     /*

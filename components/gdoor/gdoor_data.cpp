@@ -148,8 +148,8 @@ GDOOR_DATA_PROTOCOL::GDOOR_DATA_PROTOCOL(GDOOR_DATA* data, bool idle) {
         this->type = "TYPE_GDOOR";
         this->action = "BUS_IDLE";
     } else {
-        this->type = "TYPE_UNKOWN";
-        this->action = "ACTION_UNKOWN";
+        this->type = "TYPE_UNKNOWN";
+        this->action = "ACTION_UNKNOWN";
     }
     this->raw = data;
 

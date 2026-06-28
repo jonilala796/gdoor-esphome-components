@@ -4,11 +4,21 @@
 namespace esphome {
 namespace gdoor_esphome {
 
+/// Parsed protocol fields passed to listeners for structured filtering.
+struct BusMessageInfo {
+  std::string busdata_hex;
+  std::string action;
+  std::string source;
+  std::string destination;
+  std::string type;
+};
+
 /// Common interface for components that receive Gira bus frame notifications.
 /// Implemented by GDoorActionSensor (binary_sensor) and GDoorBusEvent (event).
 class GDoorBusListener {
  public:
   virtual void on_bus_message(const std::string &busdata_hex) = 0;
+  virtual void on_bus_message_full(const BusMessageInfo &info) { on_bus_message(info.busdata_hex); }
   virtual ~GDoorBusListener() = default;
 };
 
