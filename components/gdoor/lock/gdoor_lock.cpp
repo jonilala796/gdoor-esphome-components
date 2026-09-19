@@ -15,7 +15,7 @@ void GDoorLock::loop() {
   if (this->pending_lock_ && (millis() - this->unlock_time_ >= this->auto_lock_timeout_)) {
     this->publish_state(lock::LOCK_STATE_LOCKED);
     this->pending_lock_ = false;
-    ESP_LOGD(TAG, "Auto-locked after %u ms", this->auto_lock_timeout_);
+    ESP_LOGD(TAG, "Auto-locked after %u ms", (unsigned) this->auto_lock_timeout_);
   }
 }
 
@@ -40,7 +40,7 @@ void GDoorLock::control(const lock::LockCall &call) {
 void GDoorLock::dump_config() {
   ESP_LOGCONFIG(TAG, "GDoor Lock:");
   ESP_LOGCONFIG(TAG, "  Open Payload: %s", this->open_payload_.c_str());
-  ESP_LOGCONFIG(TAG, "  Auto Lock Timeout: %u ms", this->auto_lock_timeout_);
+  ESP_LOGCONFIG(TAG, "  Auto Lock Timeout: %u ms", (unsigned) this->auto_lock_timeout_);
 }
 
 }  // namespace gdoor_esphome
