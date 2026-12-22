@@ -34,6 +34,10 @@ def validate_binary_sensor_config(cfg):
             "Provide 'busdata' with at least one entry, or use structured "
             "filters (action, source, destination, type)"
         )
+    if busdata and has_structured:
+        raise cv.Invalid(
+            "'busdata' cannot be combined with action/source/destination/type filters"
+        )
     return cfg
 
 

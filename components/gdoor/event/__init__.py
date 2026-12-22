@@ -26,19 +26,42 @@ def validate_hex_address(value):
     return value
 
 
+def has_structured_filters(config):
+    return any(
+        config.get(k) for k in [CONF_FILTER_ACTION, CONF_FILTER_SOURCE,
+                                CONF_FILTER_DESTINATION, CONF_FILTER_TYPE]
+    )
+
+
+def event_types_for(config):
+    """The event types the entity is registered with."""
+    if config.get("event_types"):
+        return config["event_types"]
+    if config.get("busdata"):
+        return list(config["busdata"].keys())
+    if has_structured_filters(config):
+        return [config[CONF_FILTER_EVENT_TYPE]]
+    return ["press"]
+
+
 def validate_event_config(config):
     busdata = config.get("busdata", {})
     explicit_types = config.get("event_types", [])
-    has_structured = any(
-        config.get(k) for k in [CONF_FILTER_ACTION, CONF_FILTER_SOURCE,
-                                  CONF_FILTER_DESTINATION, CONF_FILTER_TYPE]
-    )
+    has_structured = has_structured_filters(config)
 
     if not busdata and not explicit_types and not has_structured:
         raise cv.Invalid(
             "Provide 'busdata' with at least one entry, structured "
             "filters (action, source, destination, type), or 'event_types' "
             "(for TX-only events linked via tx_event_id on an output)"
+        )
+    if busdata and has_structured:
+        raise cv.Invalid(
+            "'busdata' cannot be combined with action/source/destination/type filters"
+        )
+    if has_structured and config[CONF_FILTER_EVENT_TYPE] not in event_types_for(config):
+        raise cv.Invalid(
+            f"filter_event_type '{config[CONF_FILTER_EVENT_TYPE]}' is not listed in event_types"
         )
     if busdata and explicit_types:
         for key in busdata:
@@ -73,22 +96,8 @@ async def to_code(config):
     await cg.register_component(var, config)
 
     busdata = config.get("busdata", {})
-    explicit_types = config.get("event_types", [])
-    has_structured = any(
-        config.get(k) for k in [CONF_FILTER_ACTION, CONF_FILTER_SOURCE,
-                                  CONF_FILTER_DESTINATION, CONF_FILTER_TYPE]
-    )
 
-    if explicit_types:
-        event_types = explicit_types
-    elif busdata:
-        event_types = list(busdata.keys())
-    elif has_structured:
-        event_types = [config[CONF_FILTER_EVENT_TYPE]]
-    else:
-        event_types = ["press"]
-
-    await event.register_event(var, config, event_types=event_types)
+    await event.register_event(var, config, event_types=event_types_for(config))
 
     cg.add(var.set_parent(parent))
     cg.add(parent.register_bus_listener(var))
@@ -105,5 +114,5 @@ async def to_code(config):
         cg.add(var.set_filter_destination(config[CONF_FILTER_DESTINATION]))
     if CONF_FILTER_TYPE in config:
         cg.add(var.set_filter_type(config[CONF_FILTER_TYPE]))
-    if has_structured:
+    if has_structured_filters(config):
         cg.add(var.set_filter_event_type(config[CONF_FILTER_EVENT_TYPE]))

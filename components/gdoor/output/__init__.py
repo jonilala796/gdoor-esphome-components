@@ -1,8 +1,10 @@
 import esphome.codegen as cg
 import esphome.config_validation as cv
+import esphome.final_validate as fv
 from esphome.components import output
 from esphome.const import CONF_NAME
 from .. import DOMAIN, GdoorComponent, gdoor_esphome_ns, _HEX_RE, _crc_of
+from ..event import event_types_for
 
 CODEOWNERS = ["@dtill"]
 DEPENDENCIES = [DOMAIN]
@@ -23,6 +25,8 @@ def validate_payload_with_crc(value):
         raise cv.Invalid("Payload must be a valid hexadecimal string (e.g., '011041A1B14A0000A18F1E')")
     if len(value) % 2 != 0:
         raise cv.Invalid("Hex string must contain an even number of digits (each byte consists of two hex digits).")
+    if not 4 <= len(value) <= 48:  # the sender handles at most 24 bytes
+        raise cv.Invalid(f"Payload must be 2 to 24 bytes (4 to 48 hex characters), got {len(value)} characters")
     provided_crc = value[-2:]
     data_without_crc = value[:-2]
     expected_crc = _crc_of(data_without_crc)
@@ -41,6 +45,24 @@ CONFIG_SCHEMA = output.BINARY_OUTPUT_SCHEMA.extend({
     cv.Optional(CONF_TX_EVENT_ID): cv.use_id(GDoorBusEvent),
     cv.Optional(CONF_TX_EVENT_TYPE, default="press"): cv.string_strict,
 }).extend(cv.COMPONENT_SCHEMA)
+
+
+def _final_validate(config):
+    if CONF_TX_EVENT_ID not in config:
+        return config
+    full_config = fv.full_config.get()
+    event_path = full_config.get_path_for_id(config[CONF_TX_EVENT_ID])[:-1]
+    allowed = event_types_for(full_config.get_config_for_path(event_path))
+    if config[CONF_TX_EVENT_TYPE] not in allowed:
+        raise cv.Invalid(
+            f"tx_event_type '{config[CONF_TX_EVENT_TYPE]}' is not one of the event's types: {allowed}",
+            path=[CONF_TX_EVENT_TYPE],
+        )
+    return config
+
+
+FINAL_VALIDATE_SCHEMA = _final_validate
+
 
 async def to_code(config):
     parent = await cg.get_variable(config["gdoor_id"])

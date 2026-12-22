@@ -111,6 +111,8 @@ In addition to `binary_sensor`, this component supports the ESPHome [`event`](ht
 
 ### YAML Configuration
 
+Payloads to send (`payload`, `open_payload`) include the CRC byte and are 2 to 24 bytes long. `busdata` cannot be combined with the `action`/`source`/`destination`/`type` filters. Only one `gdoor:` block is supported.
+
 The `busdata` key is a **dict** where each key is an `event_type` name (you choose the name freely), and the value is a list of one or more validated hex frame strings. When a matching frame arrives on the bus, the event fires with the corresponding `event_type`.
 
 ```yaml

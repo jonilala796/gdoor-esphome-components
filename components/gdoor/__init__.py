@@ -56,7 +56,6 @@ GDOOR_BUSDATA_VALIDATOR = validate_gdoor_busdata
 CODEOWNERS = ["@dtill"]
 DOMAIN = "gdoor"
 DEPENDENCIES = []
-MULTI_CONF = True
 
 gdoor_esphome_ns = cg.esphome_ns.namespace("gdoor_esphome")
 
