@@ -21,7 +21,7 @@
  * Strategy: mirrors gdoor-alt exactly, only the hardware API wrappers change:
  *   - hw_timer_t  → ESP-IDF GPTIMER (driver/gptimer.h)
  *   - ledcWrite(channel, duty) → ledc_set_duty / ledc_update_duty (IDF, ISR-safe)
- *   - timerStart/timerStop from ISR → "always-running timer + tx_active flag" pattern
+ *   - timerStart/timerStop → gptimer_start/gptimer_stop around each frame
  *   - GDOOR_RX::enable() deferred from ISR to loop() (attachInterrupt not ISR-safe)
  */
 
@@ -50,7 +50,7 @@ namespace GDOOR_TX {
     static volatile uint8_t  startbit_send = 0;
     static volatile uint8_t  timer_oc_state = 0;
 
-    // GPTIMER design: timer runs always; ISR is gated by tx_active flag.
+    // The timer runs only while sending; tx_active gates a late alarm.
     // tx_just_done signals loop() to call GDOOR_RX::enable() in main context.
     static volatile bool tx_active    = false;
     static volatile bool tx_just_done = false;
@@ -93,6 +93,8 @@ namespace GDOOR_TX {
         GDOOR_RX::disable();                              // 1. detach RX interrupt FIRST
         gpio_set_level((gpio_num_t)pin_tx_en, 1);         // 2. enable bus driver
         tx_active = true;                                  // 3. open ISR gate
+        gptimer_set_raw_count(timer_60khz, 0);
+        gptimer_start(timer_60khz);
     }
 
     // -------------------------------------------------------------------------
@@ -110,6 +112,7 @@ namespace GDOOR_TX {
         // Update state
         tx_state  &= (uint16_t)~STATE_SENDING;
         tx_active  = false;
+        gptimer_stop(timer_60khz);
         tx_just_done = true;   // signal loop() to re-enable RX
         // NOTE: GDOOR_RX::enable() is intentionally NOT called here;
         // attachInterrupt() is not ISR-safe and is deferred to loop().
@@ -216,10 +219,8 @@ namespace GDOOR_TX {
         alarm_config.flags.auto_reload_on_alarm = true;
         gptimer_set_alarm_action(timer_60khz, &alarm_config);
 
-        // Enable and start — timer runs always; ISR returns immediately when
-        // tx_active == false, keeping idle overhead negligible (~3 µs/ms).
+        // Started by start_timer(), stopped by stop_timer_from_isr().
         gptimer_enable(timer_60khz);
-        gptimer_start(timer_60khz);
 
         // Initial state
         tx_active    = false;
@@ -290,12 +291,9 @@ namespace GDOOR_TX {
         send(tx_strbuffer, index - 1);
     }
 
+    // Only queues; loop() sends once neither side is using the bus.
     bool enqueue(const char *str) {
         if (!str || *str == '\0') return false;
-        if (!(tx_state & STATE_SENDING)) {
-            send(str);
-            return true;
-        }
         if (tx_queue_count >= TX_QUEUE_SIZE) {
             ESP_LOGW(TAG, "TX queue full, dropping payload: %s", str);
             return false;
@@ -312,22 +310,16 @@ namespace GDOOR_TX {
             tx_just_done = false;
             GDOOR_RX::enable();
             ESP_LOGV(TAG, "TX done, RX re-enabled");
-
-            if (tx_queue_count > 0) {
-                std::string next = tx_queue[tx_queue_head];
-                tx_queue_head = (tx_queue_head + 1) % TX_QUEUE_SIZE;
-                tx_queue_count--;
-                ESP_LOGV(TAG, "TX dequeuing (%u remaining): %s", tx_queue_count, next.c_str());
-                send(next.c_str());
-            }
         }
-    }
 
-    // -------------------------------------------------------------------------
-    // busy — replaces tx_state extern used in gdoor-alt's active() check
-    // -------------------------------------------------------------------------
-    bool busy() {
-        return (tx_state & STATE_SENDING) != 0;
+        // STATE_SENDING is checked before tx_just_done: the ISR clears it first.
+        if (tx_queue_count > 0 && !(tx_state & STATE_SENDING) && !tx_just_done && !GDOOR_RX::busy()) {
+            std::string next = tx_queue[tx_queue_head];
+            tx_queue_head = (tx_queue_head + 1) % TX_QUEUE_SIZE;
+            tx_queue_count--;
+            ESP_LOGV(TAG, "TX dequeuing (%u remaining): %s", tx_queue_count, next.c_str());
+            send(next.c_str());
+        }
     }
 
 } // namespace GDOOR_TX

@@ -29,6 +29,5 @@ namespace GDOOR { //Namespace as we can only use it once
     void send(uint8_t *data, uint16_t len);
     void send(const char *str);
     bool enqueue(const char *str);
-    bool active();
     void setRxThreshold(uint8_t pin, float sensitivity);
 };

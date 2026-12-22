@@ -66,14 +66,6 @@ namespace GDOOR {
         return GDOOR_TX::enqueue(str);
     }
 
-    /*
-    * GDOOR activity status
-    * @return true: GDOOR RX or TX is active. False: no GDOOR activity.
-    */
-    bool active() {
-        return (GDOOR_TX::busy() || GDOOR_RX::rx_state != 0);
-    }
-
     /** Set RX Threshold (Sensitivity) to a certain level,
      * only working for IO22 rx input on v3.1 hardware
     */

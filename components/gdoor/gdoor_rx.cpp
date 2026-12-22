@@ -52,13 +52,20 @@ static const char *TAG = "gdoor_esphome.gdoor_rx";
 namespace GDOOR_RX {
 
     // -------------------------------------------------------------------------
-    // State — all accessed from ISR context, so volatile
+    // State shared between ISRs and loop(), so volatile
     // -------------------------------------------------------------------------
     static volatile uint16_t counts[MAX_WORDLEN * 9]; // pulse counts per bit burst
     static volatile uint16_t isr_cnt    = 0;           // edges counted in current burst
     static volatile uint8_t  bitcounter = 0;           // number of complete bits stored
 
-    uint16_t rx_state = 0; // state flags (extern in header for active() check)
+    static volatile bool     receiving  = false;       // an edge was seen, frame not yet ended
+
+    // Completed frame, handed from the frame-end ISR to loop().
+    // shortcut: one spare buffer, a loop stalled for two whole frames keeps only the newer one.
+    static volatile uint16_t frame_counts[MAX_WORDLEN * 9];
+    static volatile uint8_t  frame_len  = 0;
+
+    static bool data_ready = false; // main context only
 
     static GDOOR_DATA retval;
 
@@ -68,13 +75,13 @@ namespace GDOOR_RX {
     static uint8_t pin_rx = 0;
 
     // -------------------------------------------------------------------------
-    // reset_state — clears counters and disables both timer alarms.
-    // Does NOT touch rx_state so FLAG_DATA_READY survives until read().
-    // Called from enable(), disable(), and loop() after parse.
+    // reset_state — drops the frame being received and disables both timer alarms.
+    // Keeps frame_len and data_ready, so a completed frame survives a TX.
     // -------------------------------------------------------------------------
     static void reset_state() {
         bitcounter = 0;
         isr_cnt    = 0;
+        receiving  = false;
         // Passing nullptr disables the alarm (no new firing until GPIO ISR re-arms).
         if (timer_bit_received)
             gptimer_set_alarm_action(timer_bit_received, nullptr);
@@ -95,7 +102,7 @@ namespace GDOOR_RX {
     // (they use portENTER_CRITICAL spinlocks internally — pure register ops).
     // -------------------------------------------------------------------------
     static void IRAM_ATTR isr_extint_rx(void * /*arg*/) {
-        rx_state |= (uint16_t)FLAG_RX_ACTIVE;
+        receiving = true;
         isr_cnt++;
 
         uint64_t now;
@@ -136,16 +143,23 @@ namespace GDOOR_RX {
 
     // -------------------------------------------------------------------------
     // GPTIMER callback: frame ended (no new edge for BITSTREAM_TIMEOUT_TICKS).
-    // Signals loop() that a complete frame is ready for parsing.
-    // Mirrors old isr_timer_bitstream_received() exactly.
+    // Hands the complete frame to loop() and starts over, so a frame that
+    // follows before loop() runs does not get appended to this one.
     // -------------------------------------------------------------------------
     static bool IRAM_ATTR cb_bitstream_received(
         gptimer_handle_t /*timer*/,
         const gptimer_alarm_event_data_t * /*edata*/,
         void * /*user_ctx*/)
     {
-        rx_state &= (uint16_t)~FLAG_RX_ACTIVE;
-        rx_state |= (uint16_t)FLAG_BITSTREAM_RECEIVED;
+        if (bitcounter > 0) {
+            for (uint8_t i = 0; i < bitcounter; i++) {
+                frame_counts[i] = counts[i];
+            }
+            frame_len = bitcounter;
+        }
+        bitcounter = 0;
+        isr_cnt    = 0;
+        receiving  = false;
         // Alarm auto-disables after firing.
         return false;
     }
@@ -155,14 +169,12 @@ namespace GDOOR_RX {
     // Both mirror gdoor-alt: reset state on both enter and exit.
     // -------------------------------------------------------------------------
     void enable() {
-        rx_state = 0;      // clear all flags including any stale state
         reset_state();     // clear counters, disable pending timer alarms
         gpio_isr_handler_add((gpio_num_t)pin_rx, isr_extint_rx, nullptr);
     }
 
     void disable() {
         gpio_isr_handler_remove((gpio_num_t)pin_rx);  // stop new edges first
-        rx_state = 0;
         reset_state();
     }
 
@@ -234,26 +246,30 @@ namespace GDOOR_RX {
 
     // -------------------------------------------------------------------------
     // loop — called from GdoorComponent::loop() via GDOOR::loop().
-    // Detects frame completion, parses, then resets counters for next frame.
+    // Parses a completed frame.
     // -------------------------------------------------------------------------
     void loop() {
-        if (rx_state & FLAG_BITSTREAM_RECEIVED) {
-            rx_state &= (uint16_t)~FLAG_BITSTREAM_RECEIVED;
-            ESP_LOGVV(TAG, "Gira RX done, bits=%u", bitcounter);
-            if (retval.parse(const_cast<uint16_t *>(counts), bitcounter)) {
+        uint8_t len = frame_len;
+        if (len > 0) {
+            frame_len = 0;
+            ESP_LOGVV(TAG, "Gira RX done, bits=%u", len);
+            if (retval.parse(const_cast<uint16_t *>(frame_counts), len)) {
                 ESP_LOGVV(TAG, "Gira RX parsed OK");
-                rx_state |= FLAG_DATA_READY; // preserved through reset_state()
+                data_ready = true;
             }
-            reset_state(); // clear counters + disable alarms; FLAG_DATA_READY survives
         }
+    }
+
+    bool busy() {
+        return receiving || frame_len != 0;
     }
 
     // -------------------------------------------------------------------------
     // read — return parsed frame data if available
     // -------------------------------------------------------------------------
     GDOOR_DATA* read() {
-        if (rx_state & FLAG_DATA_READY) {
-            rx_state &= (uint16_t)~FLAG_DATA_READY;
+        if (data_ready) {
+            data_ready = false;
             return &retval;
         }
         return nullptr;

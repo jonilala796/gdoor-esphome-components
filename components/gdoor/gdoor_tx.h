@@ -28,7 +28,6 @@ namespace GDOOR_TX {
     void send(const char *str);
     bool enqueue(const char *str);
     void setup(uint8_t txpin, uint8_t txenpin);
-    bool busy();
 };
 
 #endif
