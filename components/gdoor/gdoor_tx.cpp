@@ -266,24 +266,28 @@ namespace GDOOR_TX {
     // -------------------------------------------------------------------------
     static uint8_t tx_strbuffer[MAX_WORDLEN * 2]; // module-level parse buffer
 
+    // str includes the CRC as its last byte; it is checked here and re-appended by send().
     void send(const char *str) {
         if (!str || *str == '\0') return;
         size_t slen = strlen(str);
-        if (slen >= (size_t)(MAX_WORDLEN * 2)) return;
 
         uint16_t index = 0;
-        for (size_t i = 0; i + 1 < slen; i += 2) {
-            int high = hex_digit(str[i]);
-            int low  = hex_digit(str[i + 1]);
-            if (high < 0 || low < 0) {
-                index = 0;
-                break;
+        if (slen % 2 == 0 && slen < (size_t)(MAX_WORDLEN * 2)) {
+            for (size_t i = 0; i < slen; i += 2) {
+                int high = hex_digit(str[i]);
+                int low  = hex_digit(str[i + 1]);
+                if (high < 0 || low < 0) {
+                    index = 0;
+                    break;
+                }
+                tx_strbuffer[index++] = (uint8_t)((high << 4) | low);
             }
-            tx_strbuffer[index++] = (uint8_t)((high << 4) | low);
         }
-        if (index > 0) {
-            send(tx_strbuffer, index);
+        if (index < 2 || GDOOR_UTILS::crc(tx_strbuffer, index - 1) != tx_strbuffer[index - 1]) {
+            ESP_LOGE(TAG, "Not sent, need 2-24 hex bytes ending in a valid CRC: %s", str);
+            return;
         }
+        send(tx_strbuffer, index - 1);
     }
 
     bool enqueue(const char *str) {
